@@ -12,15 +12,28 @@ st.title("३ वाजताची किंमत → दुसऱ्या �
 
 FILE = "entries.csv"
 URL = "https://archives.nseindia.com/content/indices/ind_nifty200list.csv"
+URL_ALL = "https://archives.nseindia.com/content/equities/EQUITY_L.csv"
 COLS = ["तारीख", "शेअर", "३ वाजताची किंमत"]
 
 
 @st.cache_data(ttl=24 * 3600)
 def load_nifty200():
-    r = requests.get(URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    return df[["Company Name", "Symbol"]]
+    """NSE वरील सर्व शेअर (EQ series). मिळाले नाहीत तर Nifty 200."""
+    h = {"User-Agent": "Mozilla/5.0"}
+    try:
+        r = requests.get(URL_ALL, headers=h, timeout=20)
+        r.raise_for_status()
+        df = pd.read_csv(io.StringIO(r.text))
+        df.columns = [c.strip() for c in df.columns]
+        df = df[df["SERIES"].str.strip() == "EQ"]
+        df = df.rename(columns={"NAME OF COMPANY": "Company Name",
+                                "SYMBOL": "Symbol"})
+        return df[["Company Name", "Symbol"]]
+    except Exception:
+        r = requests.get(URL, headers=h, timeout=20)
+        r.raise_for_status()
+        df = pd.read_csv(io.StringIO(r.text))
+        return df[["Company Name", "Symbol"]]
 
 
 def flat(d):
@@ -78,6 +91,12 @@ with tab1:
     chosen = st.multiselect(
         "३ वाजता घ्यायचे शेअर निवडा", sorted(names),
         format_func=lambda s: f"{s} – {names[s]}")
+
+    extra = st.text_input(
+        "यादीत नसलेला शेअर (NSE symbol टाका, एकापेक्षा जास्त असतील तर कॉमा द्या)",
+        placeholder="उदा. DEEPAKNTR, PIIND")
+    extras = [x.strip().upper().replace(".NS", "") for x in extra.split(",") if x.strip()]
+    chosen = chosen + [x for x in extras if x not in chosen]
 
     if st.button("३ वाजताची किंमत नोंदवा", type="primary") and chosen:
         df = load_entries()
